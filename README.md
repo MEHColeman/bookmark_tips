@@ -38,6 +38,7 @@ File overview
 
 Development and testing
 - Use about:debugging to load temporary add-ons and test the extension on pages you visit
+- `just package` zips the Firefox add-on into `dist/bookmark_tips.xpi`. Loading that one file avoids the flatpak problem below
 - Flatpak browsers (such as Zen) can read only the file you pick, so `background.js` fails to load. Give the browser read access to this folder first: `flatpak override --user --filesystem=$PWD:ro app.zen_browser.zen`, then restart it
 - To reset bookmarks cache during testing, reload the extension or trigger a cache refresh if a test hook is provided
 
@@ -86,6 +87,7 @@ File overview
 
 Development and testing
 - Use about:debugging to load temporary add-ons and test the extension on pages you visit
+- `just package` zips the Firefox add-on into `dist/bookmark_tips.xpi`. Loading that one file avoids the flatpak problem below
 - Flatpak browsers (such as Zen) can read only the file you pick, so `background.js` fails to load. Give the browser read access to this folder first: `flatpak override --user --filesystem=$PWD:ro app.zen_browser.zen`, then restart it
 - To reset bookmarks cache during testing, reload the extension or trigger a cache refresh if a test hook is provided
 
