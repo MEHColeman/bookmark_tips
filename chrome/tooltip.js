@@ -1,151 +1,158 @@
 /**
- * Chrome-specific tooltip content script that mirrors the Firefox behavior.
- * It queries the background script for a bookmark title and shows a tooltip
- * when hovering bookmarked links.
+ * Chrome content script: shows a tooltip with the bookmark title when hovering
+ * a bookmarked link.
  */
 
-// Function to normalize URLs
+const DEBOUNCE_MS = 60;
+const CURSOR_OFFSET = 15;
+const EDGE_MARGIN = 10;
+
 const normalizeUrl = (url) => {
 	try {
 		const urlObj = new URL(url);
-		urlObj.search = ""; // Remove parameters, keep anchors
-		return urlObj.href.replace(/\/$/, ""); // Remove trailing slash
+		urlObj.search = "";
+		return urlObj.href.replace(/\/$/, "");
 	} catch (error) {
-		console.error("Invalid URL for normalization:", url, error);
 		return url;
 	}
 };
-let tooltip;
-let isTooltipVisible = false; // Tracks if the tooltip is currently displayed
+
+let tooltip = null;
+let tooltipWidth = 0;
+let tooltipHeight = 0;
+let tooltipVisible = false;
+
 let bookmarkCheckTimer = null;
 let lastHoveredUrl = "";
+let displayedUrl = "";
 
-//document.addEventListener("mouseover", (event) => {
-//	console.log("Mouse over detected on element:", event.target);
-//});
+let pendingX = 0;
+let pendingY = 0;
+let rafPending = false;
 
-// Create and style the tooltip
-const createTooltip = () => {
+// Per-tab memoization: avoids repeat IPC for URLs we've already resolved this session.
+// null stands for "known-not-bookmarked".
+const lookupCache = new Map();
+
+const ensureTooltip = () => {
+	if (tooltip) return tooltip;
 	tooltip = document.createElement("div");
-	tooltip.style.pointerEvents = "none"; // Prevent interaction issues
-	tooltip.style.position = "absolute";
-	tooltip.style.position = "fixed";
-	tooltip.style.backgroundColor = "#333";
-	tooltip.style.color = "#fff";
-	tooltip.style.padding = "5px";
-	tooltip.style.borderRadius = "4px";
-	tooltip.style.fontSize = "12px";
-	tooltip.style.display = "none"; // Initially hidden
-	tooltip.style.zIndex = "1000"; // Ensure it appears on top of other elements
+	Object.assign(tooltip.style, {
+		pointerEvents: "none",
+		position: "fixed",
+		backgroundColor: "#333",
+		color: "#fff",
+		padding: "5px",
+		borderRadius: "4px",
+		fontSize: "12px",
+		display: "none",
+		zIndex: "2147483647",
+		left: "0px",
+		top: "0px",
+	});
 	document.body.appendChild(tooltip);
-	console.log("Tooltip created and appended to the DOM.");
+	return tooltip;
 };
 
-// Show tooltip with text
 const showTooltip = (text) => {
-	//console.log("Attempting to show tooltip:", text);
+	ensureTooltip();
 	tooltip.textContent = text;
 	tooltip.style.display = "block";
+	// Read layout once per show; text is stable until the next showTooltip call,
+	// so caching dimensions avoids a forced layout on every mousemove.
+	tooltipWidth = tooltip.offsetWidth;
+	tooltipHeight = tooltip.offsetHeight;
+	tooltipVisible = true;
 };
 
-// Hide tooltip
 const hideTooltip = () => {
+	if (!tooltip || !tooltipVisible) return;
 	tooltip.style.display = "none";
+	tooltipVisible = false;
+	displayedUrl = "";
 };
 
-// Track mouse movement and update tooltip position
-document.addEventListener("mousemove", (event) => {
-	if (isTooltipVisible) {
-		// console.log(`Mouse coordinates: X=${event.clientX}, Y=${event.clientY}`);
-		const tooltipOffsetX = 15; // Horizontal offset from cursor
-		const tooltipOffsetY = 15; // Vertical offset from cursor
+const positionTooltip = () => {
+	rafPending = false;
+	if (!tooltipVisible) return;
+	const maxLeft = window.innerWidth - tooltipWidth - EDGE_MARGIN;
+	const maxTop = window.innerHeight - tooltipHeight - EDGE_MARGIN;
+	tooltip.style.left = `${Math.min(pendingX + CURSOR_OFFSET, maxLeft)}px`;
+	tooltip.style.top = `${Math.min(pendingY + CURSOR_OFFSET, maxTop)}px`;
+};
 
-		const maxWidth = window.innerWidth - tooltip.offsetWidth - 10; // Prevent overflow on the right
-		const maxHeight = window.innerHeight - tooltip.offsetHeight - 10; // Prevent overflow at the bottom
-
-		// Dynamically position the tooltip near the cursor
-		const calculatedLeft = Math.min(event.clientX + tooltipOffsetX, maxWidth);
-		const calculatedTop = Math.min(event.clientY + tooltipOffsetY, maxHeight);
-
-		tooltip.style.left = `${calculatedLeft}px`;
-		tooltip.style.top = `${calculatedTop}px`;
-		// console.log(`Tooltip positioned at: left=${calculatedLeft}, top=${calculatedTop}`);
-	}
-});
-
-// Event listener for mouseover to show the tooltip (debounced)
-document.addEventListener("mouseover", (event) => {
-  let link = event.target;
-
-  // Traverse up the DOM tree to find the closest <a> tag
-  while (link && link.tagName !== "A") {
-    link = link.parentElement;
-  }
-
-  if (link) {
-    lastHoveredUrl = link.href;
-    if (bookmarkCheckTimer) clearTimeout(bookmarkCheckTimer);
-    bookmarkCheckTimer = setTimeout(async () => {
-      const bookmarkTitle = await checkBookmarks(lastHoveredUrl);
-      if (bookmarkTitle) {
-        //console.log("Bookmark title found:", bookmarkTitle);
-        isTooltipVisible = true;
-        showTooltip(bookmarkTitle);
-      }
-    }, 60);
-  }
-}, true);
-
-// Event listener for mouseout to hide the tooltip
-document.addEventListener("mouseout", (event) => {
-  const relatedTarget = event.relatedTarget;
-
-  // Ensure the tooltip is only hidden if the pointer leaves the link
-  if (!relatedTarget || !event.target.closest("a")) {
-    //console.log("Pointer left the link, hiding tooltip.");
-    isTooltipVisible = false; // Stop tracking
-    hideTooltip();
-  }
-  // Clear pending bookmark check on mouseout
-  if (bookmarkCheckTimer) {
-    clearTimeout(bookmarkCheckTimer);
-    bookmarkCheckTimer = null;
-  }
-}, true);
-
-// Initialize the tooltip
-createTooltip();
-
-// Function to check bookmarks
-const checkBookmarks = async (url) => {
-	const normalizedUrl = normalizeUrl(url);
-	//console.log("Sending normalized URL to background script:", normalizedUrl);
-
-	try {
-		const response = await new Promise((resolve, reject) => {
-			// Use Chrome's chrome.runtime API with a Promise wrapper
-			if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
-				chrome.runtime.sendMessage({ type: "checkBookmark", url: normalizedUrl }, (resp) => {
-					if (chrome.runtime.lastError) {
-						reject(chrome.runtime.lastError);
-					} else {
-						resolve(resp);
-					}
-				});
-			} else {
-				// Fallback if the browser object is available
-				resolve(null);
-			}
-		});
-
-		// If we got a response, handle it
-		if (response && response.success && response.title) {
-			return response.title;
-		} else {
-			return null;
+document.addEventListener(
+	"mousemove",
+	(event) => {
+		if (!tooltipVisible) return;
+		pendingX = event.clientX;
+		pendingY = event.clientY;
+		if (!rafPending) {
+			rafPending = true;
+			requestAnimationFrame(positionTooltip);
 		}
-	} catch (error) {
-		console.error("Error communicating with background script:", error);
-		return null;
+	},
+	{ passive: true },
+);
+
+const checkBookmarks = (url) => {
+	const key = normalizeUrl(url);
+	if (lookupCache.has(key)) {
+		return Promise.resolve(lookupCache.get(key));
 	}
+	return new Promise((resolve) => {
+		try {
+			chrome.runtime.sendMessage({ type: "checkBookmark", url: key }, (resp) => {
+				if (chrome.runtime.lastError) {
+					resolve(null);
+					return;
+				}
+				const title = resp && resp.success && resp.title ? resp.title : null;
+				lookupCache.set(key, title);
+				resolve(title);
+			});
+		} catch (error) {
+			resolve(null);
+		}
+	});
 };
+
+document.addEventListener(
+	"mouseover",
+	(event) => {
+		const link = event.target.closest && event.target.closest("a[href]");
+		if (!link) return;
+
+		const url = link.href;
+		if (url === displayedUrl) return; // already showing this link's tooltip
+		if (url === lastHoveredUrl && bookmarkCheckTimer) return; // debounce already in flight
+
+		lastHoveredUrl = url;
+		if (bookmarkCheckTimer) clearTimeout(bookmarkCheckTimer);
+		bookmarkCheckTimer = setTimeout(async () => {
+			bookmarkCheckTimer = null;
+			const title = await checkBookmarks(url);
+			// Guard against the user moving off this link while the lookup was in flight.
+			if (title && lastHoveredUrl === url) {
+				displayedUrl = url;
+				showTooltip(title);
+			}
+		}, DEBOUNCE_MS);
+	},
+	true,
+);
+
+document.addEventListener(
+	"mouseout",
+	(event) => {
+		if (!event.relatedTarget || !event.target.closest("a")) {
+			hideTooltip();
+			lastHoveredUrl = "";
+		}
+		if (bookmarkCheckTimer) {
+			clearTimeout(bookmarkCheckTimer);
+			bookmarkCheckTimer = null;
+		}
+	},
+	true,
+);
