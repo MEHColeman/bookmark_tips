@@ -1,71 +1,45 @@
-let bookmarkMap = {};
-
-// Function to normalize URLs
 const normalizeUrl = (url) => {
 	try {
 		const urlObj = new URL(url);
-		urlObj.search = ""; // Remove parameters, keep anchors
-		return urlObj.href.replace(/\/$/, ""); // Remove trailing slash
+		urlObj.search = "";
+		return urlObj.href.replace(/\/$/, "");
 	} catch (error) {
-		console.error("Invalid URL for normalization:", url, error);
 		return url;
 	}
 };
 
-// Function to flatten the bookmark tree
-const flattenBookmarks = (nodes) => {
-	let urls = [];
-	for (let node of nodes) {
+const buildCache = async () => {
+	const tree = await browser.bookmarks.getTree();
+	const map = Object.create(null);
+	const stack = tree.slice();
+	while (stack.length) {
+		const node = stack.pop();
 		if (node.url) {
-			urls.push(node);
+			map[normalizeUrl(node.url)] = node.title;
 		}
 		if (node.children) {
-			urls = urls.concat(flattenBookmarks(node.children));
+			for (const child of node.children) stack.push(child);
 		}
 	}
-	return urls;
+	return map;
 };
 
-// Cache bookmarks on startup
-const cacheBookmarks = () => {
-  try {
-    chrome.bookmarks.getTree((allBookmarks) => {
-      const flat = flattenBookmarks(allBookmarks);
-      const map = {};
-      flat.forEach((bookmark) => {
-        if (bookmark.url) {
-          const url = normalizeUrl(bookmark.url);
-          map[url] = bookmark.title;
-        }
-      });
-      bookmarkMap = map;
-      console.log("Cached bookmarks (normalized):", Object.keys(bookmarkMap).length);
-    });
-  } catch (error) {
-    console.error("Error caching bookmarks:", error);
-  }
+// Promise so lookups sent before the first getTree resolves will still wait for it.
+// Rebuilt from scratch on any bookmark change — this also handles MV3 event-page
+// unloading, since top-level code runs each time the background page wakes.
+let bookmarkMapPromise = buildCache();
+
+const rebuild = () => {
+	bookmarkMapPromise = buildCache();
 };
 
-// Update cache when bookmarks change
-chrome.bookmarks.onCreated.addListener(cacheBookmarks);
-chrome.bookmarks.onRemoved.addListener(cacheBookmarks);
-chrome.bookmarks.onChanged.addListener(cacheBookmarks);
-chrome.bookmarks.onMoved.addListener(cacheBookmarks);
+browser.bookmarks.onCreated.addListener(rebuild);
+browser.bookmarks.onRemoved.addListener(rebuild);
+browser.bookmarks.onChanged.addListener(rebuild);
+browser.bookmarks.onMoved.addListener(rebuild);
 
-// Initialize cache
-cacheBookmarks();
-
-// Handle bookmark search requests
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.type === "checkBookmark") {
-    const normalizedUrl = normalizeUrl(message.url);
-    console.log("Normalized URL for search:", normalizedUrl);
-
-    // Debugging: Log cached bookmarks and compare URLs
-    console.log("Cached bookmarks for comparison:", bookmarkMap);
-    const title = bookmarkMap[normalizedUrl] || null;
-    console.log("Resolved bookmark title:", title);
-    sendResponse({ success: true, title });
-    return true;
-  }
+browser.runtime.onMessage.addListener((message) => {
+	if (!message || message.type !== "checkBookmark") return;
+	const key = normalizeUrl(message.url);
+	return bookmarkMapPromise.then((map) => ({ success: true, title: map[key] || null }));
 });
