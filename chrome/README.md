@@ -12,7 +12,9 @@ What you get
 
 How it works
 - chrome/tooltip.js (content script):
-  - Creates and styles the tooltip element
+  - Adds one empty host element to the page when it starts. The host never changes. The tooltip sits in a closed shadow root inside it
+  - Draws the title on a canvas. The canvas appears for every link you point at, and only its pixels depend on your bookmarks
+  - Acts only on real pointer movement, not on mouse events that a page's script makes
   - Tracks mouse movement to position the tooltip
   - On mouseover of a link, asks the background script to check whether the URL is a bookmark
   - When a match is found, shows the tooltip with the bookmark title
@@ -20,7 +22,7 @@ How it works
   - On startup, caches bookmarks and exposes a checkBookmark message to resolve the title
   - Keeps the cache updated on bookmark changes
 - chrome/manifest.json:
-  - MV3 manifest declaring permissions (bookmarks, activeTab), host permissions, content_scripts, and background service_worker setup
+  - MV3 manifest with content_scripts and a background service_worker. It asks for the `bookmarks` permission only, and names no host permissions
 
 Usage
 - Open Chrome, go to chrome://extensions
@@ -32,6 +34,9 @@ Files
 - chrome/tooltip.js
 - chrome/background.js
 - chrome/manifest.json
+
+Testing
+- `just test` in the project's top folder loads this copy in Chromium and the other copy in Firefox. It needs `just` and `podman`
 
 Notes
 - The Chrome code assumes a MV3 environment; the background uses a service worker and may rely on the browser's chrome.bookmarks API.

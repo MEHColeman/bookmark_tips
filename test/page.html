@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>test page</title>
+<style id="fonts"></style>
+<style>
+	* { font-family: PageFont !important; }
+	body { margin: 0; }
+	#link { position: absolute; left: 100px; top: 100px; width: 200px; height: 60px; background: #cde; }
+	/* Beside the link, where the tooltip covers it. */
+	#near { position: absolute; left: 310px; top: 100px; width: 200px; height: 200px; background: #eee; }
+	/* The hostile page paints no text, traps fixed elements, and restyles every div. */
+	.hostile { transform: translateZ(0); margin-left: 400px; }
+	.hostile div { overflow: scroll !important; width: max-content !important; height: max-content !important; contain: none !important; }
+	.hostile #link { left: -300px; }
+	.hostile #near { left: -90px; width: 200px !important; height: 200px !important; }
+</style>
+<div id="near"></div>
+<a id="link"></a>
+<script>
+	const query = new URLSearchParams(location.search);
+	const TITLE = query.get("title");
+	const hostile = query.get("page") === "hostile";
+	const link = document.getElementById("link");
+	link.href = `/${query.get("link")}`;
+	if (hostile) document.documentElement.className = "hostile";
+	else link.textContent = "a link in small letters";
+
+	// One font file for each letter of the title, so a request names the letter.
+	document.getElementById("fonts").textContent = [...new Set(TITLE.replaceAll(" ", ""))]
+		.map((letter) => letter.codePointAt(0).toString(16))
+		.flatMap((code) => ["PageFont", '"sans-serif"'].map((family) =>
+			`@font-face { font-family: ${family}; src: url(/font/${code}); unicode-range: U+${code}; }`))
+		.join("\n");
+
+	const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+	const records = [];
+	const sizes = [];
+	const entries = [];
+	let nearVisible = "not supported";
+
+	function extensionElements() {
+		return [...document.querySelectorAll("html > :not(head, body), body > :not(#near, #link, script, #control)")];
+	}
+
+	// Called before the pointer moves.
+	async function watch() {
+		new MutationObserver((list) => {
+			for (const r of list) records.push([r.type, r.target.nodeName, r.attributeName, r.addedNodes.length]);
+		}).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+		const resize = new ResizeObserver((list) => {
+			for (const e of list) sizes.push([e.target.nodeName, e.contentRect.width, e.contentRect.height]);
+		});
+		for (const element of [document.documentElement, document.body, ...extensionElements()]) resize.observe(element);
+		for (const type of ["layout-shift", "largest-contentful-paint", "paint"]) {
+			if (!PerformanceObserver.supportedEntryTypes.includes(type)) continue;
+			new PerformanceObserver((list) => {
+				for (const e of list.getEntries()) entries.push([e.entryType, e.name, e.size, e.value]);
+			}).observe({ type, buffered: true });
+		}
+		if ("IntersectionObserverEntry" in window && "isVisible" in IntersectionObserverEntry.prototype) {
+			new IntersectionObserver((list) => { nearVisible = list.at(-1).isVisible; }, { trackVisibility: true, delay: 100 })
+				.observe(document.getElementById("near"));
+		}
+		await pause(300);
+		return true;
+	}
+
+	async function sendOwnEvents() {
+		for (const type of ["mouseover", "mousemove"]) {
+			link.dispatchEvent(new MouseEvent(type, { bubbles: true, composed: true, clientX: 150, clientY: 130 }));
+		}
+		// Far longer than the extension waits before it asks for a title.
+		await pause(1000);
+		return true;
+	}
+
+	const box = (element) => {
+		const { x, y, width, height } = element.getBoundingClientRect();
+		return [x, y, width, height, element.scrollWidth, element.scrollHeight, element.offsetWidth, element.clientWidth];
+	};
+
+	async function look() {
+		await pause(500);
+		const points = [];
+		for (let x = 5; x < innerWidth; x += 40) {
+			for (let y = 5; y < innerHeight; y += 10) {
+				const caret = document.caretPositionFromPoint?.(x, y)?.offsetNode ?? document.caretRangeFromPoint?.(x, y)?.startContainer;
+				points.push([...document.elementsFromPoint(x, y), caret].map((node) => node?.id || node?.nodeName).join());
+			}
+		}
+		const seen = {
+			records: [...records], sizes: [...sizes], entries: entries.map(String).sort(), nearVisible, points: points.join(";"),
+			html: document.documentElement.outerHTML.replaceAll(query.get("link"), "LINK"),
+			boxes: [document.documentElement, document.body, ...extensionElements()].map(box),
+			hosts: extensionElements().map((e) => [e.outerHTML, e.shadowRoot, [...getComputedStyle(e)].map((n) => n + getComputedStyle(e).getPropertyValue(n)).join()]),
+			text: document.documentElement.innerText + document.documentElement.textContent.replaceAll(document.scripts[0].textContent, ""),
+			found: window.find(TITLE.split(" ")[0], true, false, true),
+		};
+		// The page may restyle the host, so that anything inside it could be measured.
+		for (const element of extensionElements()) {
+			element.style.cssText = "display: block; position: absolute; overflow: scroll; width: max-content; height: max-content";
+			seen.restyled = box(element);
+		}
+		document.execCommand("selectAll");
+		seen.selected = String(getSelection());
+		return JSON.stringify(seen);
+	}
+
+	function removeHost() {
+		for (const element of extensionElements()) element.remove();
+		return extensionElements().length;
+	}
+
+	function addControl() {
+		const control = document.createElement("p");
+		control.id = "control";
+		control.textContent = TITLE;
+		document.body.append(control);
+		return true;
+	}
+</script>
