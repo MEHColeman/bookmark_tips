@@ -38,6 +38,7 @@ File overview
 - background.js: Caches bookmarks, handles checkBookmark messages, and returns titles
 - manifest.json: Extension manifest (MV3)
 - test/: The browser test and its container
+- containers/dev/: The development image a coding_agents worker runs in. It has podman for `just test` and zip for `just package`
 - README.md: This file
 
 What a page can see

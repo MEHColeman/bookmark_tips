@@ -1,0 +1,15 @@
+# bookmark_tips's development image: the container a coding_agents worker runs
+# in for this project. The launcher in coding_agents builds it from the default
+# branch, and puts the Claude Code layer and the worker layer on top.
+#
+# It starts on the shared base that has podman, because `just test` builds the
+# image in test/ and runs both browsers in it. The browsers stay there, so
+# their versions are written in one place.
+FROM localhost/dev-base-podman:current
+
+# zip: `just package` makes the Firefox add-on with it.
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends zip; \
+    rm -rf /var/lib/apt/lists/*; \
+    zip --version > /dev/null
