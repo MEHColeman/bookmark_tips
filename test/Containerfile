@@ -11,7 +11,7 @@ RUN printf '%s\n' \
     && rm -f /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-        chromium firefox-esr fonts-dejavu-core python3 python3-websocket \
+        chromium firefox-esr fonts-dejavu-core python3 python3-pil python3-websocket \
     && rm -rf /var/lib/apt/lists/*
 
 COPY browser_test.py page.html /test/

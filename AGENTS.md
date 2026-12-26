@@ -20,6 +20,7 @@ The page must not learn which links are bookmarked. `tooltip.js` therefore puts
 one host element in the page that never changes, with a closed shadow root. The
 canvas inside it appears and moves the same way for every link, and only its
 pixels differ. Never put a title in text, and never change an element, a size
-or a position by a lookup's result.
+or a position by a lookup's result. Nothing is drawn while the host is out of its
+place, because a page could draw it into a canvas of its own and read the pixels.
 
 Standard docs: `README.md` (what/install/run), `docs/journal/` (session journal).

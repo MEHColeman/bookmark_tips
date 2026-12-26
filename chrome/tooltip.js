@@ -20,6 +20,19 @@ const normalizeUrl = (url) => {
 	}
 };
 
+// An address of an SVG link is an object, and it can be relative.
+const linkUrl = (link) => {
+	if (typeof link.href === "string") return link.href;
+	try {
+		return new URL(link.href.baseVal, link.baseURI).href;
+	} catch (error) {
+		return "";
+	}
+};
+
+// Also matches the older xlink:href of SVG links.
+const findLink = (target) => (target.closest ? target.closest("a[*|href]") : null);
+
 let hovering = false;
 let shownTitle = null;
 
@@ -38,8 +51,9 @@ const lookupCache = new Map();
 // The page must not learn which links are bookmarked. It can see the host element,
 // and it can measure and search what is drawn, even inside a closed shadow root.
 // So the host never changes, and the canvas appears, moves and is sized the same way
-// for every hovered link. Only its pixels depend on the lookup, and no page can read
-// those. Text in an element would be found by window.find and by paint timing.
+// for every hovered link. Only its pixels depend on the lookup. A page could read those
+// by drawing the host into a canvas of its own, so nothing is drawn while the host is out
+// of its place. Text in an element would be found by window.find and by paint timing.
 const makeElement = (name, styles) => {
 	// createElement makes a plain XML element in an SVG or XML document.
 	const element = document.createElementNS("http://www.w3.org/1999/xhtml", name);
@@ -77,22 +91,58 @@ const context = canvas.getContext("2d");
 host.attachShadow({ mode: "closed" }).append(canvas);
 
 // The root element, not the body: the body can be missing, and pages replace it.
+const hostInPlace = () => {
+	const root = document.documentElement;
+	return Boolean(root) && root.localName !== "canvas" && host.parentNode === root;
+};
+
+const hideTooltip = () => {
+	hovering = false;
+	shownTitle = null;
+	displayedUrl = "";
+	canvas.style.setProperty("display", "none", "important");
+	// Setting the size also clears the canvas.
+	canvas.width = 1;
+	canvas.setAttribute("aria-label", "");
+};
+
+// Observers run before the browser paints, so a page that moves the host gets an empty one.
+const hostObserver = new MutationObserver(() => {
+	if (!hostInPlace()) hideTooltip();
+});
+hostObserver.observe(document, { childList: true });
+
 const attachHost = () => {
 	const root = document.documentElement;
-	if (root && host.parentNode !== root) root.append(host);
+	if (!root || root.localName === "canvas") return;
+	if (host.parentNode !== root) root.append(host);
+	// The page may have replaced the root. Observing the same one again changes nothing.
+	hostObserver.observe(root, { childList: true });
 };
 attachHost();
 
+let fitted = {};
 const fitTitle = (title, maxWidth) => {
+	if (fitted.title === title && fitted.maxWidth === maxWidth) return fitted.text;
+	const fits = (text) => context.measureText(text).width <= maxWidth;
 	let text = title.slice(0, MAX_TITLE_LENGTH);
-	if (text === title && context.measureText(text).width <= maxWidth) return text;
-	while (text && context.measureText(`${text}…`).width > maxWidth) text = text.slice(0, -1);
-	return `${text}…`;
+	if (text !== title || !fits(text)) {
+		let low = 0;
+		let high = text.length;
+		while (low < high) {
+			const middle = Math.ceil((low + high) / 2);
+			if (fits(`${text.slice(0, middle)}…`)) low = middle;
+			else high = middle - 1;
+		}
+		text = `${text.slice(0, low)}…`;
+	}
+	fitted = { title, maxWidth, text };
+	return text;
 };
 
 const draw = () => {
 	rafPending = false;
-	if (!hovering) return;
+	if (!hovering || !hostInPlace()) return;
 	const width = Math.max(window.innerWidth - 2 * EDGE_MARGIN, 1);
 	const top = Math.min(pointerY + CURSOR_OFFSET, window.innerHeight - TOOLTIP_HEIGHT - EDGE_MARGIN);
 	const scale = window.devicePixelRatio || 1;
@@ -126,21 +176,16 @@ const draw = () => {
 };
 
 const showTooltip = (title) => {
+	if (!hostInPlace()) return;
 	hovering = true;
 	shownTitle = title;
 	canvas.style.setProperty("display", "block", "important");
 	draw();
 };
 
-const hideTooltip = () => {
-	if (!hovering) return;
-	hovering = false;
-	shownTitle = null;
-	displayedUrl = "";
-	canvas.style.setProperty("display", "none", "important");
-};
-
-document.addEventListener(
+// All on the window, in the capture phase: a page that stops these events further down
+// must not leave the tooltip in the wrong place.
+window.addEventListener(
 	"mousemove",
 	(event) => {
 		if (!event.isTrusted) return;
@@ -151,7 +196,7 @@ document.addEventListener(
 			requestAnimationFrame(draw);
 		}
 	},
-	{ passive: true },
+	{ passive: true, capture: true },
 );
 
 const checkBookmarks = (url) => {
@@ -176,19 +221,30 @@ const checkBookmarks = (url) => {
 	});
 };
 
-document.addEventListener(
+window.addEventListener(
 	"mouseover",
 	(event) => {
 		// A page can make its own mouse events. Only the user's pointer may start a lookup.
 		if (!event.isTrusted) return;
 		attachHost();
-		const link = event.target.closest && event.target.closest("a[href]");
-		if (!link) return;
+		pointerX = event.clientX;
+		pointerY = event.clientY;
+		const link = findLink(event.target);
+		const url = link ? linkUrl(link) : "";
+		if (!url) {
+			// The browser sends no mouseout for a link that the page removed.
+			hideTooltip();
+			lastHoveredUrl = "";
+			clearTimeout(bookmarkCheckTimer);
+			bookmarkCheckTimer = null;
+			return;
+		}
 
-		const url = link.href;
 		if (url === displayedUrl) return; // already showing this link's tooltip
 		if (url === lastHoveredUrl && bookmarkCheckTimer) return; // debounce already in flight
 
+		// Another link can take the place of a removed one, again with no mouseout.
+		if (url !== lastHoveredUrl) hideTooltip();
 		lastHoveredUrl = url;
 		if (bookmarkCheckTimer) clearTimeout(bookmarkCheckTimer);
 		bookmarkCheckTimer = setTimeout(async () => {
@@ -206,11 +262,11 @@ document.addEventListener(
 	true,
 );
 
-document.addEventListener(
+window.addEventListener(
 	"mouseout",
 	(event) => {
 		if (!event.isTrusted) return;
-		const link = event.target.closest && event.target.closest("a[href]");
+		const link = findLink(event.target);
 		if (!link || !link.contains(event.relatedTarget)) {
 			hideTooltip();
 			lastHoveredUrl = "";

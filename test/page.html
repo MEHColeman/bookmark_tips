@@ -11,11 +11,18 @@
 	/* The hostile page paints no text, traps fixed elements, and restyles every div. */
 	.hostile { transform: translateZ(0); margin-left: 400px; }
 	.hostile div { overflow: scroll !important; width: max-content !important; height: max-content !important; contain: none !important; }
+	#picture { position: absolute; left: 0; top: 0; z-index: -1; }
+	#ownBox { width: 40px; height: 40px; background: #333; }
+	#drawing { position: absolute; left: 100px; top: 300px; width: 200px; height: 60px; }
+	[hidden] { display: none; }
 	.hostile #link { left: -300px; }
 	.hostile #near { left: -90px; width: 200px !important; height: 200px !important; }
 </style>
 <div id="near"></div>
 <a id="link"></a>
+<!-- For the page that draws elements into a picture of its own. -->
+<canvas id="picture" layoutsubtree width="1000" height="600" hidden><div id="ownBox"></div></canvas>
+<svg id="drawing" hidden><a href="bookmarked"><rect width="200" height="60" fill="#cde"></rect></a></svg>
 <script>
 	const query = new URLSearchParams(location.search);
 	const TITLE = query.get("title");
@@ -39,7 +46,7 @@
 	let nearVisible = "not supported";
 
 	function extensionElements() {
-		return [...document.querySelectorAll("html > :not(head, body), body > :not(#near, #link, script, #control)")];
+		return [...document.querySelectorAll("html > :not(head, body), body > :not(#near, #link, #picture, #drawing, script, #control)")];
 	}
 
 	// Called before the pointer moves.
@@ -63,6 +70,106 @@
 		}
 		await pause(300);
 		return true;
+	}
+
+	function sendOwnMove() {
+		link.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, composed: true, clientX: 400, clientY: 400 }));
+		return true;
+	}
+
+	// Stops real mousemove events, first before the extension sees them, then after.
+	let stopEarly = false;
+	let stopLate = false;
+	window.addEventListener("mousemove", (event) => { if (stopEarly) event.stopImmediatePropagation(); }, true);
+	document.addEventListener("mousemove", (event) => { if (stopLate) event.stopImmediatePropagation(); }, true);
+	function stopMoves(early, late) {
+		stopEarly = early;
+		stopLate = late;
+		return true;
+	}
+
+	function removeLink() {
+		link.remove();
+		return true;
+	}
+
+	function showDrawing() {
+		document.getElementById("drawing").removeAttribute("hidden");
+		return true;
+	}
+
+	// Counts the dark pixels a page gets when it draws an element into its own canvas.
+	let mostDark = 0;
+	function drawInto(picture, element) {
+		const pen = picture.getContext("2d");
+		try {
+			pen.drawElementImage(element, 0, 0);
+		} catch (error) {
+			return; // nothing of this element has been painted inside the canvas yet
+		}
+		const { data } = pen.getImageData(0, 0, picture.width, picture.height);
+		let dark = 0;
+		for (let i = 0; i < data.length; i += 4) {
+			if (data[i + 3] > 200 && data[i] < 80 && data[i + 1] < 80 && data[i + 2] < 80) dark += 1;
+		}
+		mostDark = Math.max(mostDark, dark);
+	}
+
+	const ownRoot = () => {
+		const picture = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas");
+		picture.setAttribute("layoutsubtree", "");
+		picture.width = 1000;
+		picture.height = 600;
+		return picture;
+	};
+
+	// Each way puts the extension's element, or the whole page, inside a canvas.
+	const ways = {
+		"own box": () => [document.getElementById("picture"), document.getElementById("ownBox")],
+		append(host, picture) {
+			picture.append(host);
+			return [picture, host];
+		},
+		moveBefore(host, picture) {
+			picture.moveBefore(host, null);
+			return [picture, host];
+		},
+		"canvas as root": (host) => {
+			const picture = ownRoot();
+			document.documentElement.replaceWith(picture);
+			// With the link, so that the pointer can hover it again.
+			picture.append(link, host);
+			return [picture, host];
+		},
+		"page inside a root canvas": () => {
+			const picture = ownRoot();
+			const page = document.documentElement;
+			page.replaceWith(picture);
+			picture.append(page);
+			return [picture, page];
+		},
+	};
+
+	async function drawElement(way, repeat) {
+		const picture = document.getElementById("picture");
+		picture.hidden = false;
+		const host = extensionElements()[0];
+		for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
+		// The page can also undo what keeps the host small and out of the flow.
+		if (way !== "own box") host.style.cssText = "display: block; position: static; width: 1000px; height: 600px";
+		const move = ways[way];
+		let [canvas, element] = move(host, picture);
+		const draw = () => drawInto(canvas, element);
+		draw();
+		canvas.onpaint = draw;
+		const again = new MutationObserver(() => { if (host.parentNode !== canvas) move(host, picture); });
+		if (repeat) again.observe(document.documentElement, { childList: true });
+		for (let frame = 0; frame < (repeat ? 90 : 20); frame += 1) {
+			await new Promise(requestAnimationFrame);
+			draw();
+			canvas.requestPaint?.();
+		}
+		return mostDark;
 	}
 
 	async function sendOwnEvents() {
@@ -90,7 +197,7 @@
 		}
 		const seen = {
 			records: [...records], sizes: [...sizes], entries: entries.map(String).sort(), nearVisible, points: points.join(";"),
-			html: document.documentElement.outerHTML.replaceAll(query.get("link"), "LINK"),
+			html: document.documentElement.outerHTML.replaceAll(/bookmarked|ordinary/g, "LINK"),
 			boxes: [document.documentElement, document.body, ...extensionElements()].map(box),
 			hosts: extensionElements().map((e) => [e.outerHTML, e.shadowRoot, [...getComputedStyle(e)].map((n) => n + getComputedStyle(e).getPropertyValue(n)).join()]),
 			text: document.documentElement.innerText + document.documentElement.textContent.replaceAll(document.scripts[0].textContent, ""),
