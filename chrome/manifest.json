@@ -3,8 +3,7 @@
   "name": "Bookmark Tooltips (Chrome)",
   "version": "1.0",
   "description": "Shows bookmark title as a tooltip when mousing over a bookmarked link.",
-  "permissions": ["bookmarks", "activeTab"],
-  "host_permissions": ["<all_urls>"],
+  "permissions": ["bookmarks"],
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
