@@ -13,7 +13,7 @@ and no build step. The browser test is written in Python.
 | `manifest.json`, `background.js`, `tooltip.js` | The Firefox copy |
 | `chrome/` | The Chrome copy and its README |
 | `test/` | The browser test, its web page and its container file |
-| `features/` | The Cucumber folder. It holds no scenario |
+| `features/` | Cucumber features: links in the documents |
 | `containers/dev/` | The development image |
 | `containers/check/` | The image the check runs in |
 | `docs/system/` | How the extension is now |

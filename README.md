@@ -39,7 +39,7 @@ File overview
 - manifest.json: Extension manifest (MV3)
 - test/: The browser test and its container
 - containers/check/: The image `just check` runs in
-- features/: The Cucumber folder. It holds no scenario
+- features/: Cucumber features. They check the links in the documents
 - docs/: Goals, system documents and journal. Start at `docs/seed.md`
 - containers/dev/: The development image a coding_agents worker runs in. It has podman for `just test` and zip for `just package`
 - README.md: This file

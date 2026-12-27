@@ -1,7 +1,8 @@
 # Tooltip — acceptance
 
 Each entry is checked by `just test`, which runs `test/browser_test.py`. No
-Cucumber feature file checks them.
+Cucumber feature file checks them. `features/documents.feature` checks only
+the links in the documents.
 
 ## AC-3 — A page learns nothing (REQ-N-1, REQ-N-2, REQ-N-3)
 
