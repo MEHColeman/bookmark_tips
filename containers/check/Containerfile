@@ -27,3 +27,9 @@ RUN printf '%s\n' \
     && gem install --no-document --conservative cucumber:10.2.0 \
     && just --version \
     && cucumber --version
+
+# `just test` tells that it is in this image by this file.
+RUN set -eu; \
+    mkdir -p /etc/bookmark_tips; \
+    echo "This is the bookmark_tips check image." > /etc/bookmark_tips/check-image; \
+    chmod -R a+rX /etc/bookmark_tips

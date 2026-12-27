@@ -10,12 +10,12 @@ package:
     rm -f dist/bookmark_tips.xpi
     zip -q -X dist/bookmark_tips.xpi manifest.json background.js tooltip.js
 
-# Test the extension in real Chromium and Firefox. Runs directly where both
-# browsers are on the path, and otherwise inside a container.
+# Test the extension in real Chromium and Firefox, inside a container. In the
+# check image, which has a marker file, the test runs directly.
 test:
     #!/usr/bin/env bash
     set -euo pipefail
-    if command -v chromium >/dev/null 2>&1 && command -v firefox-esr >/dev/null 2>&1; then
+    if [ -f /etc/bookmark_tips/check-image ]; then
         exec python3 test/browser_test.py "$PWD"
     fi
     podman build -q -t bookmark-tips-test test
