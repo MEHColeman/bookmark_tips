@@ -41,6 +41,10 @@ and no build step. The browser test is written in Python.
 
 - `README.md` — what it is, how to install and run it.
 - `docs/system/README.md` — the index of the system documents.
+- `docs/system/business/` — why it exists, for whom, its scope and strategy.
+- `docs/system/runbook.md` — install, update, take back and remove.
+- `docs/record/test-results.md` — the test that covers each acceptance entry.
+- `CHANGELOG.md` — what changed for the user, by month.
 - Tasks are GitHub issues of this repository.
 
 ## Conventions
@@ -59,6 +63,11 @@ and no build step. The browser test is written in Python.
 | `UC`, `UC-S` | the `stories.md` of a feature | use cases and user stories |
 | `DES` | the `design.md` of a feature | design decisions |
 | `AC` | the `acceptance.md` of a feature | acceptance entries |
+| `CTX` | `docs/system/context.md` | constraints |
+| `DRV` | `docs/system/business/environment.md` | drivers, the reasons for the goals |
+| `STK` | `docs/system/business/stakeholders.md` | stakeholders |
+| `SCOPE` | `docs/system/business/scope.md` | what is in scope and what is out |
+| `STRAT` | `docs/system/business/strategy.md` | how each goal is reached |
 
 ## Current state
 
