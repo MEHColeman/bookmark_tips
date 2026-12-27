@@ -1,0 +1,20 @@
+# The image `just check` runs in, with no network. It holds both browsers, the
+# Python libraries of the browser test, just and Cucumber.
+#
+# The base image and the dated Debian snapshot are the ones test/Containerfile
+# uses, so both run the same browsers. Change them together.
+FROM docker.io/library/debian@sha256:110eb7328fd5fe79e6ffe98b9049db1d444f645f6978f5b3575aefdf998d4dea
+
+ENV SNAPSHOT=20261218T000000Z
+RUN printf '%s\n' \
+        "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/${SNAPSHOT} trixie main" \
+        "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/${SNAPSHOT} trixie-security main" \
+        > /etc/apt/sources.list \
+    && rm -f /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        chromium firefox-esr fonts-dejavu-core python3 python3-pil python3-websocket \
+        cucumber just \
+    && rm -rf /var/lib/apt/lists/* \
+    && just --version \
+    && cucumber --version
