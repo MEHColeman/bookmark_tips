@@ -38,6 +38,9 @@ File overview
 - background.js: Caches bookmarks, handles checkBookmark messages, and returns titles
 - manifest.json: Extension manifest (MV3)
 - test/: The browser test and its container
+- containers/check/: The image `just check` runs in
+- features/: Cucumber features. They check the links in the documents
+- docs/: Goals, system documents and journal. Start at `docs/seed.md`
 - containers/dev/: The development image a coding_agents worker runs in. It has podman for `just test` and zip for `just package`
 - README.md: This file
 
@@ -48,7 +51,12 @@ What a page can see
 - Those are the ways the test covers. Precise timing of the drawing is not tested
 - A long title is cut to fit on one line
 
+**Stack:** JavaScript, because a browser extension runs it. The browser test is written in Python.
+
 Development and testing
+- `just check` runs `just test` and then `just features`. `just features` needs a current `cucumber` on your path. Without one it needs `podman` and an image named `localhost/dev-bookmark_tips:current` or `localhost/dev-default:current`
+- To run `just check` with only `podman`, build the check image and run it there: `podman build -t bookmark-tips-check -f containers/check/Containerfile .`, then `podman run --rm --network none --security-opt label=disable -v "$PWD:/src" -w /src bookmark-tips-check just check`
+- The check service that tests each pushed commit builds the image in `containers/check/`
 - `just test` runs the browser test. It needs `just` and `podman`, and installs nothing else on your machine. It loads the extension in Chromium and Firefox and moves a real pointer over links. One more Chromium runs with the trial feature that lets a page draw elements into a canvas
 - Use about:debugging to load temporary add-ons and test the extension on pages you visit
 - `just package` zips the Firefox add-on into `dist/bookmark_tips.xpi`. Loading that one file avoids the flatpak problem below

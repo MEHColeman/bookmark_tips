@@ -1,5 +1,7 @@
 # bookmark_tips — agent instructions
 
+Read `docs/seed.md` first. It says where each file and document is.
+
 A browser extension (MV3) that shows a bookmark's title as a tooltip when
 hovering over a bookmarked link. Firefox version at the repo root
 (`manifest.json`, `background.js` bookmark cache, `tooltip.js` content
@@ -23,4 +25,7 @@ pixels differ. Never put a title in text, and never change an element, a size
 or a position by a lookup's result. Nothing is drawn while the host is out of its
 place, because a page could draw it into a canvas of its own and read the pixels.
 
-Standard docs: `README.md` (what/install/run), `docs/journal/` (session journal).
+Before a change merges, `just check` passes. Tasks are GitHub issues.
+
+Standard docs: `README.md` (what/install/run), `docs/system/` (how it is now),
+`docs/record/journal/` (journal).
