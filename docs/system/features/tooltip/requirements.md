@@ -13,6 +13,6 @@
 
 ## Non-functional
 
-- **REQ-N-1** (must) — A page cannot learn which links are bookmarked from its elements, their sizes, its mutation records, paint entries, text search, selection or fonts, or by drawing the tooltip into a canvas. Precise timing of the drawing is not covered. Serves: GOAL-2. Verified by: AC-3
-- **REQ-N-2** (must) — Mouse events made by a page's script start no lookup and do not move the tooltip. Serves: GOAL-2. Verified by: AC-3
-- **REQ-N-3** (must) — Both manifests ask for the `bookmarks` permission only. Serves: GOAL-2. Verified by: AC-3
+- **REQ-N-1** (must) — A page cannot learn which links are bookmarked from its elements, their sizes, its mutation records, paint entries, text search, selection or fonts, or by drawing the tooltip into a canvas. Precise timing of the drawing is not covered. Serves: GOAL-2. Concern: STK-1. Verified by: AC-3
+- **REQ-N-2** (must) — Mouse events made by a page's script start no lookup and do not move the tooltip. Serves: GOAL-2. Concern: STK-1. Verified by: AC-3
+- **REQ-N-3** (must) — Both manifests ask for the `bookmarks` permission only. Serves: GOAL-2. Concern: STK-1. Verified by: AC-3

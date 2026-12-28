@@ -37,6 +37,19 @@ C4Container
 | Firefox | `manifest.json`, `background.js`, `tooltip.js` | A background page, with `browser.*` calls |
 | Chrome | the same names in `chrome/` | A service worker, with `chrome.*` calls |
 
+## Deployment view
+
+Everything runs inside the user's own browser. There is no server and no store listing.
+
+| Part | Where it runs | What starts it |
+|---|---|---|
+| Content script | Each page the user opens, but not its frames | The browser, when the page loads |
+| Background script | The browser: a background page in Firefox, a service worker in Chrome | The browser |
+| The add-on file made by `just package` | Installed by hand in Firefox or Zen | The user |
+| `just check` | A container made from `containers/check/Containerfile` | A pushed commit |
+
+`docs/system/runbook.md` gives the steps to install, update and remove it.
+
 ## Data flow
 
 1. The background script reads the bookmark tree when it starts, and again
